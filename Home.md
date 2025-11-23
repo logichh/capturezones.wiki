@@ -1,0 +1,1 @@
+Welcome to the TownyCapture wiki — a complete guide for server owners, admins, developers and players. This document describes installation, configuration, commands, gameplay behavior (what players see), admin controls, localization, and development notes for extending the plugin.
