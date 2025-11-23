@@ -237,9 +237,9 @@ Adding new messages:
 
 Adding new behaviors:
 - Follow current plugin structure in `com.logichh.townycapture` package.
-- Capture point model: `CapturePoint.java` — controls state like `controllingTown`, `reward`, `cooldown`.
-- Capture session logic: `CaptureSession.java` — deals with preparation, active capture and events.
-- Events are fired inside `CaptureEvents.java` — listen here for plugin hooks.
+- Capture point model: `CapturePoint.java` - controls state like `controllingTown`, `reward`, `cooldown`.
+- Capture session logic: `CaptureSession.java` - deals with preparation, active capture and events.
+- Events are fired inside `CaptureEvents.java` - listen here for plugin hooks.
 
 Dynmap & integrations:
 - Dynmap markers are updated by `TownUpdater` utilities in the plugin.
