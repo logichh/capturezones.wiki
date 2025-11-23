@@ -1,6 +1,6 @@
-# TownyCapture — Plugin Wiki
+# TownyCapture Wiki
 
-Welcome to the TownyCapture wiki — a complete guide for server owners, admins, developers and players. This document describes installation, configuration, commands, gameplay behavior (what players see), admin controls, localization, and development notes for extending the plugin.
+Welcome to the TownyCapture wiki, a complete guide for server owners, admins, developers and players. This document describes installation, configuration, commands, gameplay behavior (what players see), admin controls, localization, and development notes for extending the plugin.
 
 ---
 
@@ -76,31 +76,31 @@ Tips:
 Note: command names and aliases may be customized in `plugin.yml`.
 
 Player commands
-- `/capturepoint capture` — Start capture in current zone (town-mayor by default, configurable).
-- `/capturepoint list` — List capture points.
-- `/capturepoint info <id>` — Show capture point info when in zone or by id.
-- `/capturepoint notifications` — Toggle capture notifications (bossbars, sounds, messages).
-- `/capturepoint setlang <lang>` — Change your active language (supported codes match files in `lang/`).
+- `/capturepoint capture` - Start capture in current zone (town-mayor by default, configurable).
+- `/capturepoint list` - List capture points.
+- `/capturepoint info <id>` - Show capture point info when in zone or by id.
+- `/capturepoint notifications` - Toggle capture notifications (bossbars, sounds, messages).
+- `/capturepoint setlang <lang>` - Change your active language (supported codes match files in `lang/`).
 
 Admin commands
-- `/capturepoint reload` — Reload config & language files.
-- `/capturepoint create <id> <name> <radius> <reward>` — Create a capture point.
-- `/capturepoint delete <id>` — Delete a capture point.
-- `/capturepoint reset <id>` — Reset a capture point to unclaimed.
-- `/capturepoint forcecapture <id> <town>` — Force a town to capture a point.
-- `/capturepoint stop <id> [reason]` — Stop an active capture.
-- `/capturepoint setitempayout <id> <payout>` — Configure item payouts.
+- `/capturepoint reload` - Reload config & language files.
+- `/capturepoint create <id> <name> <radius> <reward>` - Create a capture point.
+- `/capturepoint delete <id>` - Delete a capture point.
+- `/capturepoint reset <id>` - Reset a capture point to unclaimed.
+- `/capturepoint forcecapture <id> <town>` - Force a town to capture a point.
+- `/capturepoint stop <id> [reason]` - Stop an active capture.
+- `/capturepoint setitempayout <id> <payout>` - Configure item payouts.
 
 Help and usage examples are localized and displayed via `messages` language files.
 
 ---
 
-## What players see — UX walkthrough
+## What players see - UX walkthrough
 
 This section describes the in-game experience from a player's perspective.
 
 1. Entering a zone
-- When a player steps into a capture zone, they will see a zone entry message in chat, e.g.: `⚠ YOU ARE ENTERING THE CAPTURE ZONE {zone}`. The exact message is localized and configurable.
+- When a player steps into a capture zone, they will see a zone entry message in chat, e.g.: `⚠ YOU ARE ENTERING THE CAPTURE ZONE {zone} ⚠`. The exact message is localized and configurable.
 - If `capture.zone.continuous` notifications are enabled, players see periodic reminders that they are inside a capture zone.
 
 2. Preparation phase
@@ -109,7 +109,7 @@ This section describes the in-game experience from a player's perspective.
 
 3. Capture phase
 - When the capture phase starts, the bossbar and action bar show a countdown timer and capture progress (e.g., `Town is capturing Zone - 14:32`).
-- Reinforcement mobs spawn according to the phase schedule (phases spawn at :00 and :30 marks — the system is aware of kills that reduce timer and will spawn phases accordingly).
+- Reinforcement mobs spawn according to the phase schedule (phases spawn at :00 and :30 marks - the system is aware of kills that reduce timer and will spawn phases accordingly).
 - Killing reinforcement mobs reduces the capture timer (1–3 seconds per mob, configurable) and displays a short message like `-2 seconds! Capture timer reduced!`.
 
 4. Capture success / failure
@@ -152,13 +152,13 @@ Kill rewards:
 ## Rewards system
 
 Two reward distribution modes:
-- `daily` — Rewards are given in full once per Towny day to the controlling town(s).
-- `hourly` — Towns receive `(daily_reward / 24)` each hour they control a zone.
+- `daily` - Rewards are given in full once per Towny day to the controlling town(s).
+- `hourly` - Towns receive `(daily_reward / 24)` each hour they control a zone.
 
 Config knobs:
-- `rewards.reward-type` — `daily` or `hourly`.
-- `rewards.hourly-interval` — Interval in seconds (default 3600).
-- `capture-point.reward` — The reward amount assigned to a point when creating it.
+- `rewards.reward-type` - `daily` or `hourly`.
+- `rewards.hourly-interval` - Interval in seconds (default 3600).
+- `capture-point.reward` - The reward amount assigned to a point when creating it.
 
 Behavior details:
 - When paid, the plugin deposits funds into the controlling town's bank account (Towny API). If the Towny economy is unavailable, a warning is logged.
