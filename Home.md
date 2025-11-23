@@ -44,7 +44,7 @@ Files of interest after installation:
 ## Requirements
 
 - Minecraft server (Spigot/Paper) compatible with plugin's `api-version` (check `plugin.yml`).
-- Towny plugin (required) — Towny is used for towns and town accounts.
+- Towny plugin (required) - Towny is used for towns and town accounts.
 - Vault + an economy plugin (recommended) for money transactions if you use the reward system.
 - Optional: Dynmap, WorldGuard, PlaceholderAPI for integrations.
 
@@ -55,15 +55,15 @@ Files of interest after installation:
 Main file: `config.yml` (excerpt — values and comments inside file)
 
 Key sections:
-- `settings.language` — Active language code (e.g., `en`, `it`). Falls back to `en` if missing.
-- `capture.preparation.duration` — Minutes for preparation phase.
-- `capture.capture.duration` — Minutes for capture phase.
-- `rewards.reward-type` — `daily` or `hourly` distribution.
-- `rewards.hourly-interval` — Seconds between hourly payouts (default 3600).
-- `reinforcements.*` — Mob spawning, waves, and hat items for daylight.
-- `sounds.*` — Customize sound, volume and pitch for events.
-- `capture-point.*` — Min/max radius, rewards limits, cooldowns.
-- `protection.*` — Settings that block actions inside zones (blocks, homes, PVP, etc.).
+- `settings.language` - Active language code (e.g., `en`, `it`). Falls back to `en` if missing.
+- `capture.preparation.duration` - Minutes for preparation phase.
+- `capture.capture.duration` - Minutes for capture phase.
+- `rewards.reward-type` - `daily` or `hourly` distribution.
+- `rewards.hourly-interval` - Seconds between hourly payouts (default 3600).
+- `reinforcements.*` - Mob spawning, waves, and hat items for daylight.
+- `sounds.*` - Customize sound, volume and pitch for events.
+- `capture-point.*` - Min/max radius, rewards limits, cooldowns.
+- `protection.*` - Settings that block actions inside zones (blocks, homes, PVP, etc.).
 
 Tips:
 - Set `settings.min-online-players` to avoid captures during low population.
