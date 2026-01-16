@@ -48,17 +48,17 @@ TownyCapture adds capturable strategic points to Towny servers. Towns prepare, f
 
 The plugin separates global configuration, zone templates and per zone data.
 
-`plugins/TownyCapture/`
-  `config.yml`
-  `zone-template.yml`
-  `capture_points.yml`
-  `statistics.json`
-  `zones/`
-    `zone1_config.yml`
-  `shops/`
-    `zone1_shop.yml`
-  `lang/`
-    `en.json`
+```plugins/TownyCapture/```
+  ```config.yml```
+  ```zone-template.yml```
+  ```capture_points.yml```
+  ```statistics.json```
+  ```zones/```
+    ```zone1_config.yml```
+  ```shops/```
+    ```zone1_shop.yml```
+  ```lang/```
+    ```en.json```
 
 * config.yml holds global settings only  
 * zone-template.yml provides defaults for new zones  
