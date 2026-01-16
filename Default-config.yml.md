@@ -1,4 +1,4 @@
-# ==============================================
+```# ==============================================
 # TownyCapture Configuration
 # Author: Logichh (Milin)
 # Discord: @milin001
@@ -305,3 +305,4 @@ blocked-commands: []
 
 # ══════════════════════════════════════════════
 # END OF CONFIGURATION FILE
+```
