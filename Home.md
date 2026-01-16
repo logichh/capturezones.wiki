@@ -47,7 +47,7 @@ TownyCapture adds capturable strategic points to Towny servers. Towns prepare, f
 ## File Layout And Generated Data
 
 The plugin separates global configuration, zone templates and per zone data.
-
+```
 plugins/TownyCapture/
   config.yml
   zone-template.yml
@@ -59,7 +59,7 @@ plugins/TownyCapture/
     zone1_shop.yml
   lang/
     en.json
-
+```
 * config.yml holds global settings only  
 * zone-template.yml provides defaults for new zones  
 * id_config.yml contains per zone settings  
@@ -70,7 +70,7 @@ plugins/TownyCapture/
 ## Global Configuration Reference
 
 ### Settings
-
+```
 settings:
   show-chat-messages: true
   min-online-players: 5
@@ -83,9 +83,9 @@ settings:
   max-capture-points: 50
   max-active-captures: 10
   language: "en"
-
+```
 ### Boundary Visuals
-
+```
 boundary-visuals:
   mode: "ON"
   on:
@@ -102,25 +102,25 @@ boundary-visuals:
     vertical-range:
       min: -2
       max: 20
-
+```
 ### Sounds
-
+```
 sounds:
   enabled: true
   capture-started:
     sound: "entity.wither.ambient"
     volume: 1.0
     pitch: 1.2
-
+```
 ### Statistics
-
+```
 statistics:
   enabled: true
   auto-save-interval: 300
   command-cooldown: 300
-
+```
 ### Discord
-
+```
 discord:
   enabled: true
   webhook-url: "https://discord.com/api/webhooks/..."
@@ -129,9 +129,9 @@ discord:
   show-coordinates: true
   show-rewards-amount: true
   rate-limit-ms: 1000
-
+```
 ### Shops
-
+```
 shops:
   enabled: true
   defaults:
@@ -140,51 +140,51 @@ shops:
     layout-mode: "SINGLE_PAGE"
     pricing-mode: "FIXED"
     restock-schedule: "HOURLY"
-
+```
 ### Dynmap
-
+```
 dynmap:
   enabled: true
   marker-set: townycapture.markerset
-  marker-set-label: Capture Points
-
+  marker-set-label: skull
+```
 ### BlueMap
-
+```
 bluemap:
   enabled: false
   marker-set: townycapture
-  marker-set-label: Capture Points
-
+  marker-set-label: skull
+```
 ### Point Types
-
+```
 point_types:
   default: Strategic Point
   movecraft: Movecraft
   resource: Resource Node
   military: Military Base
-
+```
 ### Blocked Commands
-
+```
 blocked-commands:
   * "/home"
   * "/spawn"
   * "/tp"
-
+```
 ## Per Zone Configuration Reference
 
 Each zone has its own file in zones folder.
 
 ### Capture Timing
-
+```
 capture:
   preparation:
     duration: 1
     show-countdown: true
   capture:
     duration: 15
-
+```
 ### Rewards
-
+```
 rewards:
   base-reward: 1000.0
   reward-type: "hourly"
@@ -194,9 +194,9 @@ rewards:
     max: 100
   hourly-interval: 3600
   item-payout: "None"
-
+```
 ### Reinforcements
-
+```
 reinforcements:
   enabled: true
   mobs-per-wave: 1
@@ -205,21 +205,21 @@ reinforcements:
   mob-types:
     * "ZOMBIE"
     * "SKELETON"
-
+```
 ### Timer Reduction
-
+```
 timer-reduction:
   vanilla:
     min: 1
     max: 3
-
+```
 ### Weekly Reset
-
+```
 weekly-reset:
   enabled: true
   day: FRIDAY
   time: "00:00"
-
+```
 ## Commands
 
 ### Player Commands
