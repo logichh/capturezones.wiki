@@ -31,11 +31,11 @@ TownyCapture adds capturable strategic points to Towny servers. Towns prepare, f
 
 ## Installation
 
-1. Stop the server.  
+```1. Stop the server.  
 2. Place townycapture.jar in plugins folder.  
 3. Start the server to generate files.  
 4. Edit config.yml and optional language files.  
-5. Restart.
+5. Restart.```
 
 ## Requirements
 
