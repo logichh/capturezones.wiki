@@ -1,281 +1,384 @@
 # TownyCapture Wiki
 
-Welcome to the TownyCapture wiki, a complete guide for server owners, admins, developers and players. This document describes installation, configuration, commands, gameplay behavior (what players see), admin controls, localization, and development notes for extending the plugin.
-
----
+Welcome to the TownyCapture wiki, a complete guide for server owners, admins, developers and players. This document describes installation, configuration, commands, gameplay behavior, admin controls, localization, statistics, shops, map integrations and developer notes.
 
 ## Quick Overview
 
-TownyCapture adds capturable points to Towny-based servers. Towns can prepare for and capture zones; defenses (reinforcements), sounds, bossbars, action bars and reward distribution make the gameplay engaging. The plugin supports full internationalization (JSON language files) and offers flexible reward options (daily or hourly payouts).
-
----
+TownyCapture adds capturable strategic points to Towny servers. Towns prepare, fight reinforcements and claim zones for rewards. The system includes bossbars, action bars, sounds, shops, statistics, Dynmap and BlueMap integration, Discord webhooks, full JSON localization and more.
 
 ## Table of Contents
 
-- Installation
-- Requirements
-- Configuration (quick reference)
-- Commands (player & admin)
-- What players see (UX walkthrough)
-- Capture mechanics & reinforcements
-- Rewards system
-- Localization / Adding languages
-- Admin guide: managing points and sessions
-- Developer notes: Messages system & extending plugin
-- Troubleshooting & FAQs
-
----
+- Installation  
+- Requirements  
+- File Layout And Generated Data  
+- Global Configuration Reference  
+- Per Zone Configuration Reference  
+- Commands  
+- Permissions  
+- Player Experience  
+- Capture Mechanics And Reinforcements  
+- Rewards System  
+- Shop System  
+- Statistics System  
+- Map Integrations  
+- Notifications  
+- Capture Cancellation Rules  
+- Discord Webhooks  
+- Localization  
+- Developer Notes  
+- Known Gaps  
+- Troubleshooting
 
 ## Installation
 
-1. Stop your Minecraft server.
-2. Place the plugin JAR (`townycapture-1.0.3.jar`) into your server's `plugins/` folder.
-3. Start the server once to generate default config files in `plugins/TownyCapture/`.
-4. Adjust `config.yml` and optional `lang/*.json` files as needed.
-5. Restart server to apply changes.
-
-Files of interest after installation:
-- `plugins/TownyCapture/config.yml`
-- `plugins/TownyCapture/lang/en.json` (default English)
-- `plugins/TownyCapture/lang/it.json` (Italian example)
-
----
+1. Stop the server.  
+2. Place townycapture.jar in plugins folder.  
+3. Start the server to generate files.  
+4. Edit config.yml and optional language files.  
+5. Restart.
 
 ## Requirements
 
-- Minecraft server (Spigot/Paper) compatible with plugin's `api-version` (check `plugin.yml`).
-- Towny plugin (required) - Towny is used for towns and town accounts.
-- Vault + an economy plugin (recommended) for money transactions if you use the reward system.
-- Optional: Dynmap, WorldGuard, PlaceholderAPI for integrations.
+- Spigot or Paper server matching plugin api version  
+- Towny plugin required  
+- Vault and economy plugin recommended  
+- Optional Dynmap, BlueMap, PlaceholderAPI, MythicMobs
 
----
+## File Layout And Generated Data
 
-## Configuration (quick reference)
+The plugin separates global configuration, zone templates and per zone data.
 
-Main file: `config.yml` (excerpt — values and comments inside file)
+plugins/TownyCapture/
+  config.yml
+  zone-template.yml
+  capture_points.yml
+  statistics.json
+  zones/
+    zone1_config.yml
+  shops/
+    zone1_shop.yml
+  lang/
+    en.json
 
-Key sections:
-- `settings.language` - Active language code (e.g., `en`, `it`). Falls back to `en` if missing.
-- `capture.preparation.duration` - Minutes for preparation phase.
-- `capture.capture.duration` - Minutes for capture phase.
-- `rewards.reward-type` - `daily` or `hourly` distribution.
-- `rewards.hourly-interval` - Seconds between hourly payouts (default 3600).
-- `reinforcements.*` - Mob spawning, waves, and hat items for daylight.
-- `sounds.*` - Customize sound, volume and pitch for events.
-- `capture-point.*` - Min/max radius, rewards limits, cooldowns.
-- `protection.*` - Settings that block actions inside zones (blocks, homes, PVP, etc.).
+config.yml holds global settings only  
+zone-template.yml provides defaults for new zones  
+id_config.yml contains per zone settings  
+capture_points.yml stores zone state and should not be edited  
+id_shop.yml stores shop data  
+statistics.json stores player statistics
 
-Tips:
-- Set `settings.min-online-players` to avoid captures during low population.
-- Use `max-active-captures` to limit simultaneous captures for performance.
+## Global Configuration Reference
 
----
+### Settings
+
+settings:
+  show-chat-messages: true
+  min-online-players: 5
+  auto-show-boundaries: true
+  check-for-updates: true
+  session-timeout: 3600000
+  error-throttle-ms: 60000
+  debug-mode: false
+  auto-save-interval: 300
+  max-capture-points: 50
+  max-active-captures: 10
+  language: "en"
+
+### Boundary Visuals
+
+boundary-visuals:
+  mode: "ON"
+  on:
+    interval-ticks: 10
+    min-sides: 256
+    sides-multiplier: 4.0
+    vertical-range:
+      min: -10
+      max: 40
+  reduced:
+    interval-ticks: 30
+    min-sides: 96
+    sides-multiplier: 2.0
+    vertical-range:
+      min: -2
+      max: 20
+
+### Sounds
+
+sounds:
+  enabled: true
+  capture-started:
+    sound: "entity.wither.ambient"
+    volume: 1.0
+    pitch: 1.2
+
+### Statistics
+
+statistics:
+  enabled: true
+  auto-save-interval: 300
+  command-cooldown: 300
+
+### Discord
+
+discord:
+  enabled: true
+  webhook-url: "https://discord.com/api/webhooks/..."
+  use-embeds: true
+  mention-role: "123456789012345678"
+  show-coordinates: true
+  show-rewards-amount: true
+  rate-limit-ms: 1000
+
+### Shops
+
+shops:
+  enabled: true
+  defaults:
+    access-mode: "ALWAYS"
+    stock-system: "INFINITE"
+    layout-mode: "SINGLE_PAGE"
+    pricing-mode: "FIXED"
+    restock-schedule: "HOURLY"
+
+### Dynmap
+
+dynmap:
+  enabled: true
+  marker-set: townycapture.markerset
+  marker-set-label: Capture Points
+
+### BlueMap
+
+bluemap:
+  enabled: false
+  marker-set: townycapture
+  marker-set-label: Capture Points
+
+### Point Types
+
+point_types:
+  default: Strategic Point
+  movecraft: Movecraft
+  resource: Resource Node
+  military: Military Base
+
+### Blocked Commands
+
+blocked-commands:
+  - "/home"
+  - "/spawn"
+  - "/tp"
+
+## Per Zone Configuration Reference
+
+Each zone has its own file in zones folder.
+
+### Capture Timing
+
+capture:
+  preparation:
+    duration: 1
+    show-countdown: true
+  capture:
+    duration: 15
+
+### Rewards
+
+rewards:
+  base-reward: 1000.0
+  reward-type: "hourly"
+  hourly-mode: "STATIC"
+  hourly-dynamic:
+    min: 50
+    max: 100
+  hourly-interval: 3600
+  item-payout: "None"
+
+### Reinforcements
+
+reinforcements:
+  enabled: true
+  mobs-per-wave: 1
+  wave-interval: 30
+  max-mobs-per-point: 50
+  mob-types:
+    - "ZOMBIE"
+    - "SKELETON"
+
+### Timer Reduction
+
+timer-reduction:
+  vanilla:
+    min: 1
+    max: 3
+
+### Weekly Reset
+
+weekly-reset:
+  enabled: true
+  day: FRIDAY
+  time: "00:00"
 
 ## Commands
 
-Note: command names and aliases may be customized in `plugin.yml`.
+### Player Commands
 
-Player commands
-- `/capturepoint capture` - Start capture in current zone (town-mayor by default, configurable).
-- `/capturepoint list` - List capture points.
-- `/capturepoint info <id>` - Show capture point info when in zone or by id.
-- `/capturepoint notifications` - Toggle capture notifications (bossbars, sounds, messages).
-- `/capturepoint setlang <lang>` - Change your active language (supported codes match files in `lang/`).
+/cap help  
+/cap list  
+/cap info <id>  
+/cap capture  
+/cap showzone <id|all>  
+/cap notifications  
+/cap stats  
+/cap shop
 
-Admin commands
-- `/capturepoint reload` - Reload config & language files.
-- `/capturepoint create <id> <name> <radius> <reward>` - Create a capture point.
-- `/capturepoint delete <id>` - Delete a capture point.
-- `/capturepoint reset <id>` - Reset a capture point to unclaimed.
-- `/capturepoint forcecapture <id> <town>` - Force a town to capture a point.
-- `/capturepoint stop <id> [reason]` - Stop an active capture.
-- `/capturepoint setitempayout <id> <payout>` - Configure item payouts.
+### Admin Commands
 
-Help and usage examples are localized and displayed via `messages` language files.
+/cap admin  
+/cap create <id> <type> <radius> <reward>  
+/cap deletezone <id> CONFIRM  
+/cap reset <id>  
+/cap resetall  
+/cap stop <id>  
+/cap forcecapture <id> <town>  
+/cap settype <id> <type>  
+/cap reload  
+/cap reloadlang  
+/cap togglechat <on|off>  
+/cap protectchunk
 
----
+### Zone Config Commands
 
-## What players see - UX walkthrough
+/cap zoneconfig <zone> set <path> <value>  
+/cap zoneconfig <zone> reset [path]  
+/cap zoneconfig <zone> reload
 
-This section describes the in-game experience from a player's perspective.
+### Shop Admin
 
-1. Entering a zone
-- When a player steps into a capture zone, they will see a zone entry message in chat, e.g.: `⚠ YOU ARE ENTERING THE CAPTURE ZONE {zone} ⚠`. The exact message is localized and configurable.
-- If `capture.zone.continuous` notifications are enabled, players see periodic reminders that they are inside a capture zone.
+/cap shop edit <zone>  
+/cap shop reload <zone>  
+/cap shop enable <zone>  
+/cap shop disable <zone>  
+/cap shop restock <zone>
 
-2. Preparation phase
-- When a town begins preparing to capture, a broadcast message announces it (localized). Players in the capturing town will see a bossbar (optional) and hear a `capture-started` sound if sounds are enabled.
-- The bossbar shows the expected capture timer during preparation.
+## Permissions
 
-3. Capture phase
-- When the capture phase starts, the bossbar and action bar show a countdown timer and capture progress (e.g., `Town is capturing Zone - 14:32`).
-- Reinforcement mobs spawn according to the phase schedule (phases spawn at :00 and :30 marks - the system is aware of kills that reduce timer and will spawn phases accordingly).
-- Killing reinforcement mobs reduces the capture timer (1–3 seconds per mob, configurable) and displays a short message like `-2 seconds! Capture timer reduced!`.
+capturepoints.use  
+capturepoints.admin  
+capturepoints.admin.create  
+capturepoints.admin.delete  
+capturepoints.admin.reload  
+capturepoints.admin.stop  
+capturepoints.admin.forcecapture  
+capturepoints.admin.reset  
+capturepoints.admin.settype  
+capturepoints.admin.togglechat  
+capturepoints.admin.stats  
+capturepoints.admin.zoneconfig  
+capturepoints.admin.shop  
+capturepoints.shop.use  
+capturepoints.protectchunk
 
-4. Capture success / failure
-- When capture completes, a congratulations title and chat message are shown to the winners; a global broadcast announces the capturing town.
-- If the capture fails (all disconnected, timer runs out, or owner leaves), a cancellation message announces the reason (localized), e.g., death or admin cancellation.
+## Player Experience
 
-5. Reward messages
-- When a town receives its reward, a broadcast announces: `{town} has received {reward} for controlling {zone}!` (or hourly phrasing when hourly mode is active).
-- Messages are localized and can include color codes.
+Players entering a zone receive localized messages. During preparation a bossbar shows time remaining. During capture the action bar displays progress and reinforcement kills reduce the timer. Success shows titles and broadcasts. Notifications can be toggled with /cap notifications.
 
-6. Notifications toggle
-- Players can toggle notifications on/off. When disabled, they won't get boss bars, sounds, or messages from TownyCapture.
+## Capture Mechanics And Reinforcements
 
----
+Waves spawn every wave-interval seconds  
+No spawns in last 60 seconds  
+Maximum mobs limited per zone  
+Mobs target only the capturing town  
+Each kill reduces timer by random configured value
 
-## Capture mechanics & reinforcements
+## Rewards System
 
-Summary:
-- Preparation phase gives attackers time to assemble.
-- Capture phase requires attacker presence inside zone and outnumbering defenders (configurable specifics may vary).
-- Reinforcements are spawned in phases, increasing difficulty over time.
-- Final minute spawns no reinforcements (a respite period).
+Per zone rewards  
+Daily or hourly distribution  
+Hourly mode supports STATIC or DYNAMIC  
+Deposits to Towny town bank
 
-Phase spawning rules:
-- Phases spawn at :00 and :30 remaining on the capture timer.
-- If timer is reduced due to mob kills and skips a phase mark, the system will immediately spawn the missed phase.
-- Each phase spawns `base + phase` mobs up to `max-mobs-per-point`.
+## Shop System
 
-Mob behavior & daylight protection:
-- Mobs wear helmets to avoid burning in daylight.
-- Mob types are configurable in `config.yml`.
-- Mobs target capturing-town players only (smart targeting).
+Left click to buy  
+Right click to sell  
+Quantity menu for amounts  
+Uses Towny resident account  
+Admin editor with /cap shop edit
 
-Kill rewards:
-- Each reinforcement mob killed reduces the capture timer by a small, configurable amount (1–3 seconds).
-- Timer reduction messages are shown via the reinforcement messages.
+## Statistics System
 
----
+Stored in statistics.json  
+GUI via /cap stats  
+Cooldown 5 minutes  
+Admin reset available
 
-## Rewards system
+## Map Integrations
 
-Two reward distribution modes:
-- `daily` - Rewards are given in full once per Towny day to the controlling town(s).
-- `hourly` - Towns receive `(daily_reward / 24)` each hour they control a zone.
+### Dynmap
 
-Config knobs:
-- `rewards.reward-type` - `daily` or `hourly`.
-- `rewards.hourly-interval` - Interval in seconds (default 3600).
-- `capture-point.reward` - The reward amount assigned to a point when creating it.
+Area colors from zone settings  
+Center marker optional  
+Info window uses language keys
 
-Behavior details:
-- When paid, the plugin deposits funds into the controlling town's bank account (Towny API). If the Towny economy is unavailable, a warning is logged.
-- Broadcast messages are localized using the `messages.reward.*` keys.
+### BlueMap
 
----
+Uses configured colors  
+Supports Towny map colors  
+Center skull marker supported
 
-## Localization / Adding languages
+## Notifications
 
-All user-facing text is localized with a JSON-based language system.
+/cap notifications toggles personal alerts  
+Global messages follow show-chat-messages  
+Action bar uses CMI if present
 
-Files live in `lang/` inside the plugin JAR and `plugins/TownyCapture/lang/` after first run.
+## Capture Cancellation Rules
 
-- Default files: `en.json`, `it.json`.
-- Messages are referenced by keys such as `messages.capture.started`.
-- Placeholders use curly-brace format: `{town}`, `{zone}`, `{reward}`, `{player}`.
+Fails if initiator dies  
+Fails if leaving zone  
+Fails if all disconnect  
+Auto timeout after session limit
 
-To add a language:
-1. Copy `en.json` to `lang/<code>.json` (e.g., `fr.json`).
-2. Translate message values, keep keys intact.
-3. Put the file in `plugins/TownyCapture/lang/` or inside the JAR if bundling.
-4. Set `settings.language: "fr"` in `config.yml` or let players use `/capturepoint setlang fr`.
+## Discord Webhooks
 
-Fallback behavior:
-- If a key is missing in the selected language, the plugin falls back to English.
+Embed or plain text  
+Role mentions supported  
+Rate limited  
+Events configurable per type
 
-Developer tip: Use `Messages.get(key, Map.of("town", name))` to fetch messages programmatically.
+## Localization
 
----
+JSON files in lang folder  
+Fallback to English  
+Placeholders use braces format  
+Reload with /cap reloadlang
 
-## Admin guide: managing points and sessions
+## Developer Notes
 
-Create a point:
-```
-/capturepoint create <id> <name> <radius> <reward>
-```
-Example:
-```
-/capturepoint create spawner "Sakura" 3 1000.0
-```
+Messages via Messages.get  
+Core classes CapturePoint and CaptureSession  
+Build with Maven package
 
-Reset a point:
-```
-/capturepoint reset <id>
-```
-Force capture as admin:
-```
-/capturepoint forcecapture <id> <townName>
-```
-Stop an active capture (with reason):
-```
-/capturepoint stop <id> "Abuse by players"
-```
-Reload config and languages:
-```
-/capturepoint reload
-```
+## Known Gaps
 
-Notes:
-- Resetting a point will broadcast a localized reset message.
-- Force-capturing bypasses normal timers and grants the town ownership of the point.
+Some configuration keys exist but are not yet enforced:
 
----
+time-window section  
+allow commands options  
+item-payout usage  
+max-active-captures limit
 
-## Developer notes: Messages system & extending plugin
+## Troubleshooting
 
-Messages system:
-- Central class: `Messages.java` (handles JSON loading, caching and placeholder replacement).
-- Use `Messages.get("messages.key", Map.of("zone", zoneName))` to retrieve localized strings. The result is colorized and ready to send to players.
-- Message placeholders consistently use `{name}` style.
+Language not changing  
+Check settings.language and run reloadlang.
 
-Adding new messages:
-1. Add the key to `src/main/resources/lang/en.json` with an English value.
-2. Add corresponding translation(s) to other language files.
-3. Use `Messages.get(...)` from code to keep logic language-agnostic.
+Rewards not depositing  
+Verify Vault and economy plugin.
 
-Adding new behaviors:
-- Follow current plugin structure in `com.logichh.townycapture` package.
-- Capture point model: `CapturePoint.java` - controls state like `controllingTown`, `reward`, `cooldown`.
-- Capture session logic: `CaptureSession.java` - deals with preparation, active capture and events.
-- Events are fired inside `CaptureEvents.java` - listen here for plugin hooks.
+Too many mobs  
+Adjust wave-interval and max-mobs-per-point.
 
-Dynmap & integrations:
-- Dynmap markers are updated by `TownUpdater` utilities in the plugin.
-- WorldGuard & other integrations use toggles in config.
-
-Testing locally:
-- Build with Maven: `mvn package`
-- Copy generated JAR from `target/` to a test server `plugins/` and run.
-
----
-
-## Troubleshooting & FAQs
-
-Q: Messages still appear in English after adding a language file.
-- A: Verify `settings.language` in `config.yml` or the player's `setlang` selection matches the filename without `.json`. Restart or run `/capturepoint reload`.
-
-Q: Rewards fail to deposit into town account.
-- A: Ensure Towny is installed and the Towny API is available. Check console logs for error messages. Confirm economy/account access rights.
-
-Q: Reinforcements spawn too often or too few.
-- A: Adjust `reinforcements.wave-interval`, `mobs-per-wave`, and `max-mobs-per-point` in `config.yml`.
-
-Q: I want to disable bossbars or sounds for certain players.
-- A: Players can use `/capturepoint notifications` to toggle all plugin notifications (bossbars, sounds, chat). Server-side toggles are available too.
-
----
-
-## Changelog
-- Visit CHANGELOG.md to view full changelog with all versions.
-
----
-
-## Contact & Contributing
-
-- Repo: `https://github.com/logichh/townycapturezones`
-- Discord: `https://discord.gg/t96nrf7Nav`
-- Open issues and PRs for feature requests, translations, or bug fixes.
-
-Thank you for using TownyCapture!
+Thank you for using TownyCapture.
