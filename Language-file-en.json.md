@@ -1,4 +1,5 @@
-```{
+```
+{
   "commands.capture.help": "Main capture command. Use /capture help for more info",
   "commands.capture.start": "Start a capture session",
   "commands.capture.stop": "Stop an active capture session",
