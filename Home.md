@@ -1,15 +1,16 @@
 # CaptureZones Wiki
 
-This wiki reflects the current `CaptureZones` behavior from source for version `1.1.2`.
+This wiki reflects the current `CaptureZones` behavior from source for version `1.1.4`.
 
 ## Quick Overview
 
-CaptureZones adds capturable zones with per-zone rules, rewards, reinforcements, map markers, shops, statistics, KOTH mode, Discord alerts, and localization.
+CaptureZones adds capturable zones with per-zone rules, rewards, reinforcements, map markers, shops, statistics, KOTH mode, conquest mode, Discord alerts, and localization.
 
 Core goals:
 - Highly configurable global + per-zone behavior.
 - Works with Towny or without Towny (standalone/scoreboard owner platforms).
 - Supports both circle and cuboid zones.
+- Supports Towny-wide money payouts, capturer-bound potion rewards, Dynmap, BlueMap, and Pl3xMap.
 - Non-destructive schema repair for upgrades.
 
 ## Table Of Contents
@@ -24,6 +25,7 @@ Core goals:
 - Setup Guides With Examples
 - Capture Mechanics
 - KOTH Mechanics
+- Conquest Mechanics
 - Rewards System
 - Shop System
 - Statistics System
@@ -52,13 +54,19 @@ Notes:
 
 Required:
 - Java 17+
-- Paper/Spigot 1.20+
+- Paper/Spigot 1.21.x
+
+Build target:
+- The 1.1.4 jar is compiled against Spigot API `1.21.11-R0.1-SNAPSHOT`.
+- `plugin.yml` declares Bukkit `api-version: 1.21`.
+- Java bytecode target remains Java 17 for broad server compatibility.
 
 Optional (recommended depending on feature set):
 - Towny
 - Vault + economy plugin
 - Dynmap
 - BlueMap
+- Pl3xMap
 - PlaceholderAPI
 - MythicMobs
 - WorldGuard
@@ -76,6 +84,7 @@ plugins/CaptureZones/
   config.yml
   zone-template.yml
   capture_points.yml
+  potion_rewards.yml
   statistics.json
   zones/
     <zone_id>_config.yml
@@ -90,6 +99,7 @@ Meaning of each file:
 - `zone-template.yml`: defaults for new zone config files.
 - `zones/<id>_config.yml`: per-zone behavior overrides.
 - `capture_points.yml`: runtime zone state, ownership, coordinates, cooldown state.
+- `potion_rewards.yml`: tracks which capturer currently owns each plugin-managed potion reward.
 - `shops/<id>_shop.yml`: per-zone shop data.
 - `statistics.json`: tracked stats and records.
 - `lang/*.json`: localizable text.
@@ -132,6 +142,7 @@ All admin actions are subcommands of `/cap admin`.
 - `/cap admin zoneconfig <zone_id> <set|reset|reload|itemrewards> ...`
 - `/cap admin shop <edit|reload|restock|enable|disable> <zone_id>`
 - `/cap admin stats <remove|reset> ...`
+- `/cap admin conquest <start|stop|status|assign|unassign|zones> [profile] [zone_id]`
 - `/cap admin reload`
 - `/cap admin reloadlang`
 - `/cap admin togglechat <on|off>`
@@ -151,6 +162,24 @@ KOTH start behavior:
 - `/cap admin koth start` with no IDs starts only from assigned zone pool (`koth.activation.zones`).
 - If IDs are passed, unassigned IDs are skipped.
 
+### Admin Conquest Commands
+
+Conquest is disabled by default. Enable `conquest.enabled: true` before using these commands.
+
+- `/cap admin conquest start [profile]`
+- `/cap admin conquest stop`
+- `/cap admin conquest status`
+- `/cap admin conquest assign [profile] <zone_id>`
+- `/cap admin conquest unassign [profile] <zone_id>`
+- `/cap admin conquest zones [profile]`
+
+Conquest command behavior:
+- `profile` defaults to `conquest.default-profile` when omitted.
+- `assign` and `unassign` update `config.yml` directly and save it.
+- Only zones that exist are used when a match starts.
+- Active conquest-managed zones can only be captured by participating configured teams.
+- Conquest v1 is intended for Towny owner gameplay. Use `capture-owners.platform: towny` or `auto` with Towny installed.
+
 ### Zone Config Command Examples
 
 Set a boolean:
@@ -166,6 +195,16 @@ Set an integer:
 Set a decimal:
 ```text
 /cap admin zoneconfig zone1 set rewards.base-reward 2500.0
+```
+
+Set a money payout mode:
+```text
+/cap admin zoneconfig zone1 set rewards.money.payout-mode EACH_ONLINE
+```
+
+Set a max money payout recipient cap:
+```text
+/cap admin zoneconfig zone1 set rewards.money.max-recipients 100
 ```
 
 Reset one path:
@@ -226,6 +265,7 @@ Core nodes from `plugin.yml`:
 - `capturezones.admin.shop`
 - `capturezones.admin.shop.restock`
 - `capturezones.admin.koth`
+- `capturezones.admin.conquest`
 - `capturezones.admin.update-notify`
 
 Declared legacy/reserved nodes still present in `plugin.yml`:
@@ -242,6 +282,8 @@ Top-level sections:
 - `settings`
 - `reinforcements`
 - `koth`
+- `conquest`
+- `potion-rewards`
 - `towny`
 - `capture-owners`
 - `boundary-visuals`
@@ -251,6 +293,7 @@ Top-level sections:
 - `shops`
 - `dynmap`
 - `bluemap`
+- `pl3xmap`
 - `holograms`
 - `capture-point`
 - `blocked-commands`
@@ -315,6 +358,72 @@ koth:
     contested-behavior: "PAUSE"
 ```
 
+### `conquest`
+
+Conquest is a ticket-based multi-zone match layer. It reuses normal capture mechanics, but an active conquest profile restricts managed zones to the configured participating owners.
+
+Main settings:
+- `conquest.enabled`
+- `conquest.default-profile`
+- `conquest.tick-interval-seconds`
+- `conquest.profiles.<profile>.owner-type`
+- `conquest.profiles.<profile>.starting-tickets`
+- `conquest.profiles.<profile>.capture-ticket-gain`
+- `conquest.profiles.<profile>.capture-ticket-loss`
+- `conquest.profiles.<profile>.point-drain`
+- `conquest.profiles.<profile>.min-teams`
+- `conquest.profiles.<profile>.teams`
+- `conquest.profiles.<profile>.zones`
+
+Example:
+```yaml
+conquest:
+  enabled: true
+  default-profile: "default"
+  tick-interval-seconds: 30
+  profiles:
+    default:
+      owner-type: "town"
+      starting-tickets: 500
+      capture-ticket-gain: 0
+      capture-ticket-loss: 25
+      point-drain: 1
+      min-teams: 2
+      teams:
+        - Northhold
+        - Southport
+      zones:
+        - lumber_mill
+        - river_crossing
+        - iron_mine
+```
+
+Ticket rules:
+- Every team starts with `starting-tickets`.
+- On successful capture, the new owner gains `capture-ticket-gain` tickets if greater than zero.
+- The previous owner loses `capture-ticket-loss` tickets when another team takes their point.
+- Every conquest tick, a team loses `point-drain` tickets for each enemy-controlled conquest point.
+- The match ends when one or zero teams have tickets remaining.
+
+Safety limits:
+- Minimum tick interval is 5 seconds.
+- Starting tickets are clamped to a maximum of 100000.
+- Per-event ticket gain/loss/drain values are clamped.
+
+### `potion-rewards`
+
+Global refresh behavior for capturer-bound potion rewards.
+
+```yaml
+potion-rewards:
+  refresh-interval-ticks: 160
+```
+
+Notes:
+- Individual effects are configured per zone under `rewards.potion-effects`.
+- The plugin refreshes short-duration effects instead of applying unsafe permanent effects.
+- The previous capturer loses plugin-managed effects when another player captures the zone.
+
 ### `capture-owners` and `towny`
 
 Owner platform modes:
@@ -370,12 +479,30 @@ Global shop defaults for new shops:
 - `shops.dynamic-pricing.*`
 - `shops.filler.*`
 
-### `dynmap` and `bluemap`
+### `dynmap`, `bluemap`, and `pl3xmap`
 
 Global map defaults:
 - marker-set ID/label
 - center marker behavior
 - icons
+
+Pl3xMap global example:
+```yaml
+pl3xmap:
+  enabled: true
+  layer-id: capturezones
+  layer-label: Capture Zones
+  priority: 10
+  center-marker:
+    enabled: true
+    icon: "blueflag"
+```
+
+Pl3xMap notes:
+- Install Pl3xMap on the server first.
+- Keep `Pl3xMap` as an optional dependency; CaptureZones starts without it.
+- Global `pl3xmap.enabled` must be true.
+- Per-zone `pl3xmap.enabled` must also be true.
 
 ### `holograms`
 
@@ -426,6 +553,7 @@ Main sections:
 - `hologram`
 - `dynmap`
 - `bluemap`
+- `pl3xmap`
 
 ### `capture`
 
@@ -439,6 +567,9 @@ Main sections:
 ### `rewards`
 
 - `rewards.base-reward`
+- `rewards.money.payout-mode`
+- `rewards.money.max-recipients`
+- `rewards.money.batch-size`
 - `rewards.reward-type` (`hourly` or `daily`)
 - `rewards.hourly-mode` (`STATIC` or `DYNAMIC`)
 - `rewards.hourly-dynamic.min/max`
@@ -447,6 +578,47 @@ Main sections:
 - `rewards.item-rewards.*` (modern)
 - `rewards.permission-modifiers.*`
 - `rewards.permission-rewards.*`
+- `rewards.potion-effects.*`
+
+Money payout modes:
+- `OWNER_ACCOUNT`: default. Pays the controlling owner account, matching previous behavior.
+- `SPLIT_ONLINE`: splits one configured reward across online eligible town/nation residents.
+- `EACH_ONLINE`: pays each online eligible town/nation resident the full configured reward.
+- `EACH_RESIDENT`: pays every resolved Towny resident account, including offline residents.
+
+Example:
+```yaml
+rewards:
+  base-reward: 1000.0
+  money:
+    payout-mode: "EACH_ONLINE"
+    max-recipients: 100
+    batch-size: 25
+```
+
+Town payout notes:
+- Town-wide payout modes require Towny ownership and a working economy path.
+- If Towny is not the active owner platform, payout falls back to owner-account behavior.
+- `max-recipients: 0` means no recipient cap.
+- Large resident payouts should use conservative `max-recipients` values.
+- Reward statistics, broadcasts, and Discord reward messages use the actual paid total.
+
+Capturer potion rewards:
+```yaml
+rewards:
+  potion-effects:
+    enabled: true
+    duration-ticks: 260
+    effects:
+      - { type: "SPEED", amplifier: 0, particles: true, icon: true, ambient: true }
+      - { type: "STRENGTH", amplifier: 0, duration-ticks: 260, particles: true, icon: true, ambient: true }
+```
+
+Potion notes:
+- Effects go to the player who initiated the successful capture.
+- Effects are tracked per zone in `potion_rewards.yml`.
+- When another player captures the zone, the previous capturer stops receiving the effects.
+- The plugin only removes matching short plugin-managed effects; it avoids wiping stronger or unrelated potion effects.
 
 ### `reinforcements`
 
@@ -500,10 +672,23 @@ Y-level control modes:
 - per-zone hologram enable
 - line templates and layout controls
 
-### `dynmap` and `bluemap` (per-zone)
+### `dynmap`, `bluemap`, and `pl3xmap` (per-zone)
 
 - marker/area visibility
 - styles, colors, and details
+
+Pl3xMap per-zone example:
+```yaml
+pl3xmap:
+  enabled: true
+  line-width: 2
+  line-opacity: 0.8
+  fill-opacity: 0.3
+  colors:
+    unclaimed: "#808080"
+    controlled: "#8B0000"
+    capturing: "#FFA500"
+```
 
 ## Setup Guides With Examples
 
@@ -576,6 +761,147 @@ Use:
 /cap tp zone1
 ```
 
+### Guide 7: Pay every online town member when a town owns a zone
+
+Requirements:
+- Towny enabled.
+- Vault and an economy provider installed, or Towny economy support configured.
+- Zone ownership should be town or nation based.
+
+In a zone config:
+```yaml
+rewards:
+  base-reward: 1000.0
+  money:
+    payout-mode: "EACH_ONLINE"
+    max-recipients: 100
+    batch-size: 25
+```
+
+Useful alternatives:
+- `OWNER_ACCOUNT`: pay only the controlling owner account.
+- `SPLIT_ONLINE`: split one reward across online owner members.
+- `EACH_RESIDENT`: pay every resolved Towny resident account, including offline residents.
+
+Reload:
+```text
+/cap admin zoneconfig zone1 reload
+```
+
+### Guide 8: Give the capturer a potion reward while they own the zone
+
+In the zone config:
+```yaml
+rewards:
+  potion-effects:
+    enabled: true
+    duration-ticks: 260
+    effects:
+      - { type: "SPEED", amplifier: 0, particles: true, icon: true, ambient: true }
+```
+
+Optional global refresh setting in `config.yml`:
+```yaml
+potion-rewards:
+  refresh-interval-ticks: 160
+```
+
+Behavior:
+- The player who started the successful capture gets the effect.
+- The effect is refreshed while the zone still belongs to that capturer.
+- If another player captures the zone, the old capturer stops receiving the effect and the new capturer receives it.
+
+### Guide 9: Set up Pl3xMap markers
+
+Requirements:
+- Pl3xMap installed and enabled.
+- CaptureZones 1.1.4 or newer.
+
+In `config.yml`:
+```yaml
+pl3xmap:
+  enabled: true
+  layer-id: capturezones
+  layer-label: Capture Zones
+  priority: 10
+  center-marker:
+    enabled: true
+    icon: "blueflag"
+```
+
+In each zone config or in `zone-template.yml` for new zones:
+```yaml
+pl3xmap:
+  enabled: true
+  line-width: 2
+  line-opacity: 0.8
+  fill-opacity: 0.3
+  colors:
+    unclaimed: "#808080"
+    controlled: "#8B0000"
+    capturing: "#FFA500"
+```
+
+Reload:
+```text
+/cap admin reload
+```
+
+### Guide 10: Set up a conquest minigame
+
+Requirements:
+- Towny installed and active.
+- Capture owner platform set to `auto` or `towny`.
+- At least two Towny owner teams.
+- At least one assigned zone, preferably three or more for Battlefield-style gameplay.
+
+Recommended owner setup:
+```yaml
+capture-owners:
+  platform: towny
+  allowed: [town]
+  default-owner-type: town
+```
+
+Conquest profile example:
+```yaml
+conquest:
+  enabled: true
+  default-profile: "default"
+  tick-interval-seconds: 30
+  profiles:
+    default:
+      owner-type: "town"
+      starting-tickets: 500
+      capture-ticket-gain: 0
+      capture-ticket-loss: 25
+      point-drain: 1
+      min-teams: 2
+      teams:
+        - Northhold
+        - Southport
+      zones:
+        - lumber_mill
+        - river_crossing
+        - iron_mine
+```
+
+Admin workflow:
+```text
+/cap admin conquest assign default lumber_mill
+/cap admin conquest assign default river_crossing
+/cap admin conquest assign default iron_mine
+/cap admin conquest zones default
+/cap admin conquest start default
+/cap admin conquest status
+/cap admin conquest stop
+```
+
+Gameplay behavior:
+- Only configured teams can capture conquest-managed zones while the match is active.
+- Captures use normal zone capture rules, timers, protection, reinforcements, and rewards.
+- Tickets appear in actionbars, admin status, and map popups.
+
 ## Capture Mechanics
 
 Normal capture lifecycle:
@@ -597,6 +923,7 @@ Additional enforcement:
 - per-zone cooldown and recapture locks
 - schedule/weather restrictions
 - KOTH-managed zones block normal `/cap capture`
+- active conquest-managed zones block non-participant captures
 
 ## KOTH Mechanics
 
@@ -612,17 +939,56 @@ Behavior:
 - Optional KOTH hologram style can be enabled.
 - Surface outline ring is applied during active KOTH and restored on stop/end.
 
+## Conquest Mechanics
+
+Conquest is optional and layered on top of normal capture zones.
+
+Behavior:
+- A profile defines teams, zones, owner type, starting tickets, and ticket drain.
+- Starting a match cancels active captures in conquest-managed zones.
+- Normal capture mechanics still decide who takes a point.
+- Non-participant owners cannot capture conquest-managed zones while the match is active.
+- Capturing a point can add tickets to the new owner and remove tickets from the previous owner.
+- Ticket drain runs every `conquest.tick-interval-seconds`.
+- Teams lose tickets based on enemy-controlled conquest points.
+- The match ends when one team remains above zero tickets.
+
+Visibility:
+- Ticket status is broadcast after capture ticket changes.
+- Ticket status is sent in actionbars during conquest ticks.
+- Ticket status is included in Dynmap, BlueMap, and Pl3xMap info windows/popups where supported.
+
 ## Rewards System
 
 Supports:
 - economy rewards
+- Towny-wide economy payout modes
 - item rewards (legacy + modern list)
 - permission-based reward modifiers
 - permission grant rewards (temporary/permanent)
+- capturer-bound potion effects
 
 Distribution modes:
 - one-time capture completion
 - scheduled zone reward behavior (hourly/daily)
+
+Economy payout mode reference:
+- `OWNER_ACCOUNT`: pays the owner account only.
+- `SPLIT_ONLINE`: splits the configured reward across online eligible owner members.
+- `EACH_ONLINE`: pays the configured reward to every online eligible owner member.
+- `EACH_RESIDENT`: pays the configured reward to every resolved Towny resident account.
+
+Performance notes:
+- Keep `rewards.money.max-recipients` realistic for large towns.
+- Use conservative payout values with `EACH_ONLINE` and `EACH_RESIDENT` because total paid can exceed `base-reward`.
+- Failed economy deposits are counted and logged without failing the whole reward cycle.
+- Bukkit, Towny, and Vault calls stay on the server thread.
+
+Potion reward notes:
+- Potion rewards are refreshed periodically instead of being permanent.
+- The effect owner is the initiating capturer, not every town member.
+- On reload or player join, valid online capturers receive their active effects again.
+- On disable, the plugin stops refreshing effects; short durations naturally expire.
 
 ## Shop System
 
@@ -658,9 +1024,18 @@ BlueMap:
 - marker set + optional center marker
 - per-zone line/fill controls
 
+Pl3xMap:
+- custom layer with zone polygons/circles
+- optional center marker
+- per-zone line/fill controls
+- conquest ticket status in popups
+
 KOTH map behavior:
 - active KOTH zones show KOTH-specific info
 - returns to normal when KOTH ends
+
+Conquest map behavior:
+- active conquest zones include ticket status in map info windows/popups.
 
 ## Discord Webhooks
 
@@ -749,9 +1124,10 @@ Repair scope order:
 1. `config.yml`
 2. `zone-template.yml`
 3. `capture_points.yml`
-4. `shops/*.yml`
-5. `statistics.json`
-6. `zones/*_config.yml`
+4. `potion_rewards.yml`
+5. `shops/*.yml`
+6. `statistics.json`
+7. `zones/*_config.yml`
 
 ## Removed Legacy Commands
 
@@ -771,6 +1147,7 @@ Capture does not start:
 - Check per-zone cooldown/time-window/weather rules.
 - Check max active captures (`settings.capture-concurrency.*`).
 - If zone is KOTH-managed, use KOTH flow instead.
+- If conquest is active, confirm the capturing owner is listed in `conquest.profiles.<profile>.teams`.
 
 Cannot create more zones:
 - Check `settings.max-capture-points`.
@@ -787,9 +1164,27 @@ Shop command says disabled:
 
 No economy payouts:
 - Verify Vault + an economy provider plugin.
+- For town-wide payout modes, verify Towny is installed and `capture-owners.platform` is `auto` or `towny`.
+- Check `rewards.money.payout-mode`; `OWNER_ACCOUNT` does not pay individual residents.
+- Check `rewards.money.max-recipients`; a low cap limits who gets paid.
+- For `EACH_RESIDENT`, confirm resident accounts can be resolved by Towny/economy.
 
 No map markers:
-- Ensure Dynmap/BlueMap installed and enabled in `config.yml`.
+- Ensure Dynmap/BlueMap/Pl3xMap is installed and enabled in `config.yml`.
+- For Pl3xMap, check both global `pl3xmap.enabled` and per-zone `pl3xmap.enabled`.
+
+Conquest does not start:
+- Set `conquest.enabled: true`.
+- Ensure the profile has at least `min-teams` valid team names.
+- Ensure the profile has valid existing zone IDs.
+- Ensure Towny owner names match real towns/nations for the configured `owner-type`.
+- Run `/cap admin conquest zones <profile>` and `/cap admin conquest status`.
+
+Potion reward does not apply:
+- Enable `rewards.potion-effects.enabled` in the zone config.
+- Use current Bukkit potion effect names such as `SPEED`, `STRENGTH`, `RESISTANCE`, or `HASTE`.
+- Make sure the capturer is online; offline players receive valid active effects again on join.
+- Check `potion-rewards.refresh-interval-ticks` and `rewards.potion-effects.duration-ticks`.
 
 Language not switching:
 - Verify `settings.language` matches file name in `/lang`.
@@ -805,6 +1200,9 @@ Key classes:
 - `ZoneConfigManager`
 - `DataMigrationManager`
 - `KothManager`
+- `ConquestManager`
+- `PotionRewardManager`
+- `Pl3xMapProvider`
 
 Build from source:
 ```bash
