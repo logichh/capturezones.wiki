@@ -1,6 +1,6 @@
 # CaptureZones Wiki
 
-This wiki reflects the current `CaptureZones` behavior from source for version `1.1.4`.
+This wiki reflects the current `CaptureZones` behavior from source for version `1.1.5`.
 
 ## Quick Overview
 
@@ -16,6 +16,7 @@ Core goals:
 ## Table Of Contents
 
 - Installation
+- Create Your First Zone
 - Requirements
 - File Layout And Generated Data
 - Command Reference
@@ -50,6 +51,103 @@ Notes:
 - Legacy folder migration is supported: `plugins/TownyCapture/` -> `plugins/CaptureZones/`.
 - If your server already has existing config/data, use `/cap admin repair` after updating.
 
+## Create Your First Zone
+
+Zone creation commands must be run in game by an operator or a player with `capturezones.admin.create`.
+
+### Create a circular zone
+
+Stand where the center of the zone should be, then run:
+```text
+/cap admin create <id> <type> <radius> <reward>
+```
+
+Example:
+```text
+/cap admin create spawn_outpost outpost 3 1000
+```
+
+Arguments:
+- `id`: unique zone ID, up to 32 characters and without spaces. This is used in commands and file names.
+- `type`: descriptive zone type, such as `outpost`, `mine`, or `castle`.
+- `radius`: radius in chunks; `1` represents approximately 16 blocks.
+- `reward`: base economy reward. Use `0` if the zone should not pay money.
+
+The zone center is the player's current location. The plugin creates:
+```text
+plugins/CaptureZones/zones/<id>_config.yml
+```
+
+### Create a cuboid zone with the selector
+
+Start the selector:
+```text
+/cap admin createcuboid <id> <type> <reward>
+```
+
+Example:
+```text
+/cap admin createcuboid castle courtyard 1500
+```
+
+The plugin gives you a Cuboid Corner Selector:
+
+1. Left-click a block to set corner 1.
+2. Right-click a block to set corner 2.
+3. The zone is created automatically after both corners are selected.
+
+Both corners must be in the same world. The selected Y coordinates define the cuboid's vertical limits.
+
+You can also create a cuboid directly from coordinates:
+```text
+/cap admin createcuboid <id> <type> <x1> <y1> <z1> <x2> <y2> <z2> <reward>
+```
+
+### Configure and verify the zone
+
+Show its boundary:
+```text
+/cap showzone <id>
+```
+
+Inspect it:
+```text
+/cap info <id>
+```
+
+Common configuration examples:
+```text
+/cap admin zoneconfig <id> set capture.preparation.duration 1
+/cap admin zoneconfig <id> set capture.capture.duration 5
+/cap admin zoneconfig <id> set rewards.reward-type hourly
+/cap admin zoneconfig <id> set rewards.hourly-interval 3600
+```
+
+Preparation and capture durations are measured in minutes; the hourly reward interval is measured in seconds.
+
+You can also edit `plugins/CaptureZones/zones/<id>_config.yml` directly, then apply changes with:
+```text
+/cap admin reload
+```
+
+To test the zone, stand inside it and run:
+```text
+/cap capture
+```
+
+Before testing, confirm:
+- Your ownership platform is configured under `capture-owners`.
+- The player belongs to an allowed owner type.
+- `settings.min-online-players` is satisfied.
+- The zone's time, weather, cooldown, and recapture conditions allow a capture.
+- Vault and an economy provider are installed if the zone uses money rewards.
+
+To permanently remove a zone:
+```text
+/cap admin deletezone <id>
+/cap admin deletezone <id> CONFIRM
+```
+
 ## Requirements
 
 Required:
@@ -57,7 +155,7 @@ Required:
 - Paper/Spigot 1.21.x
 
 Build target:
-- The 1.1.4 jar is compiled against Spigot API `1.21.11-R0.1-SNAPSHOT`.
+- The 1.1.5 jar is compiled against Spigot API `1.21.11-R0.1-SNAPSHOT`.
 - `plugin.yml` declares Bukkit `api-version: 1.21`.
 - Java bytecode target remains Java 17 for broad server compatibility.
 
@@ -85,6 +183,7 @@ plugins/CaptureZones/
   zone-template.yml
   capture_points.yml
   potion_rewards.yml
+  command-reward-cooldowns.yml
   statistics.json
   zones/
     <zone_id>_config.yml
@@ -100,6 +199,7 @@ Meaning of each file:
 - `zones/<id>_config.yml`: per-zone behavior overrides.
 - `capture_points.yml`: runtime zone state, ownership, coordinates, cooldown state.
 - `potion_rewards.yml`: tracks which capturer currently owns each plugin-managed potion reward.
+- `command-reward-cooldowns.yml`: persistent per-player and per-zone/event command reward cooldowns. It is created after a command reward first updates cooldown state.
 - `shops/<id>_shop.yml`: per-zone shop data.
 - `statistics.json`: tracked stats and records.
 - `lang/*.json`: localizable text.
@@ -374,6 +474,7 @@ Main settings:
 - `conquest.profiles.<profile>.min-teams`
 - `conquest.profiles.<profile>.teams`
 - `conquest.profiles.<profile>.zones`
+- `conquest.profiles.<profile>.winner-command-rewards.*`
 
 Example:
 ```yaml
@@ -396,6 +497,18 @@ conquest:
         - lumber_mill
         - river_crossing
         - iron_mine
+      winner-command-rewards:
+        enabled: false
+        recipient: "ONLINE_OWNER"
+        execution: "CONSOLE"
+        chance: 100.0
+        cooldown:
+          player-seconds: 0
+          event-seconds: 0
+        conditions:
+          min-player-count: 1
+        commands:
+          - "give %player% diamond 1"
 ```
 
 Ticket rules:
@@ -404,6 +517,13 @@ Ticket rules:
 - The previous owner loses `capture-ticket-loss` tickets when another team takes their point.
 - Every conquest tick, a team loses `point-drain` tickets for each enemy-controlled conquest point.
 - The match ends when one or zero teams have tickets remaining.
+
+Winner command rewards:
+- Run after a conquest winner is determined.
+- Use the same execution, chance, weighted-group, per-command, and placeholder behavior as per-zone command rewards.
+- `ONLINE_OWNER` targets eligible online members of the winning owner.
+- `%event%` contains the conquest profile name.
+- `cooldown.event-seconds` applies a shared cooldown to that conquest profile.
 
 Safety limits:
 - Minimum tick interval is 5 seconds.
@@ -466,6 +586,11 @@ Controls webhook behavior and event toggles:
 - `rate-limit-ms`
 - `embed.*`
 - `alerts.*`
+
+KOTH alert toggles added in 1.1.5:
+- `alerts.koth-activated`
+- `alerts.koth-stopped`
+- `alerts.koth-captured`
 
 ### `shops`
 
@@ -579,6 +704,7 @@ Main sections:
 - `rewards.permission-modifiers.*`
 - `rewards.permission-rewards.*`
 - `rewards.potion-effects.*`
+- `rewards.command-rewards.*`
 
 Money payout modes:
 - `OWNER_ACCOUNT`: default. Pays the controlling owner account, matching previous behavior.
@@ -619,6 +745,96 @@ Potion notes:
 - Effects are tracked per zone in `potion_rewards.yml`.
 - When another player captures the zone, the previous capturer stops receiving the effects.
 - The plugin only removes matching short plugin-managed effects; it avoids wiping stronger or unrelated potion effects.
+
+Command rewards:
+```yaml
+rewards:
+  command-rewards:
+    enabled: true
+    execution: "CONSOLE"
+    chance: 100.0
+    cooldown:
+      player-seconds: 300
+      zone-seconds: 60
+    conditions:
+      min-participation-seconds: 30
+      min-kills: 0
+      min-player-count: 1
+    commands:
+      - "give %player% diamond 1"
+    triggers:
+      capture:
+        enabled: true
+        recipient: "INITIATOR"
+        commands: []
+      loss:
+        enabled: false
+        recipient: "ONLINE_OWNER"
+        commands: []
+      hourly-control:
+        enabled: false
+        recipient: "ONLINE_OWNER"
+        commands: []
+      daily-control:
+        enabled: false
+        recipient: "ONLINE_OWNER"
+        commands: []
+      koth-win:
+        enabled: false
+        recipient: "INITIATOR"
+        commands: []
+```
+
+Available triggers:
+- `capture`: successful normal capture.
+- `loss`: the previous owner loses the zone.
+- `hourly-control`: hourly control payout cycle.
+- `daily-control`: daily control payout cycle.
+- `koth-win`: a player wins an active KOTH.
+
+Recipient modes:
+- `INITIATOR`: the player who initiated the capture or won KOTH.
+- `PARTICIPANTS`: all tracked eligible capture participants.
+- `ONLINE_OWNER`: eligible online members of the reward owner.
+- `MVP`: the participant with the most kills, then the most participation time.
+- `RANDOM_PARTICIPANT`: one random eligible participant.
+
+Execution modes:
+- `CONSOLE`: dispatches the command as the server console.
+- `PLAYER`: makes the selected online recipient execute the command.
+
+Command reward notes:
+- Command rewards are disabled by default.
+- Trigger settings can override recipient, execution, chance, cooldowns, conditions, and commands.
+- For `capture`, the top-level `commands` list is used when `triggers.capture.commands` is empty.
+- A leading `/` in a configured command is optional.
+- `chance` is a percentage from `0.0` to `100.0`.
+- `min-player-count` checks the eligible player pool before a single-recipient mode chooses its recipient.
+- Cooldowns persist in `command-reward-cooldowns.yml`.
+
+Command entries may be plain strings or maps with per-command settings:
+```yaml
+commands:
+  - { command: "give %player% diamond 1", chance: 25.0, execution: "CONSOLE" }
+  - { command: "give %player% emerald 3", group: "loot", weight: 10 }
+  - { command: "give %player% gold_ingot 5", group: "loot", weight: 5 }
+```
+
+Commands in the same non-empty `group` form a weighted pool; one entry is selected from that group.
+
+Available placeholders:
+- `%player%`
+- `%player_uuid%`
+- `%owner%`
+- `%owner_type%`
+- `%previous_owner%`
+- `%new_owner%`
+- `%zone%`
+- `%zone_id%`
+- `%trigger%`
+- `%event%`
+- `%participation_seconds%`
+- `%kills%`
 
 ### `reinforcements`
 
@@ -902,6 +1118,32 @@ Gameplay behavior:
 - Captures use normal zone capture rules, timers, protection, reinforcements, and rewards.
 - Tickets appear in actionbars, admin status, and map popups.
 
+### Guide 11: Run commands after a successful capture
+
+Edit the zone's `zones/<zone_id>_config.yml`:
+```yaml
+rewards:
+  command-rewards:
+    enabled: true
+    execution: "CONSOLE"
+    cooldown:
+      player-seconds: 300
+      zone-seconds: 60
+    conditions:
+      min-participation-seconds: 30
+      min-kills: 1
+      min-player-count: 2
+    triggers:
+      capture:
+        enabled: true
+        recipient: "PARTICIPANTS"
+        commands:
+          - "give %player% diamond 1"
+          - "broadcast %player% helped %owner% capture %zone%"
+```
+
+Run `/cap admin reload` after editing. Each eligible tracked participant receives the configured commands. Use `INITIATOR` if only the initiating capturer should receive them.
+
 ## Capture Mechanics
 
 Normal capture lifecycle:
@@ -935,9 +1177,11 @@ Behavior:
 - Hold radius uses square checks.
 - Contested behavior supports `PAUSE` or `RESET`.
 - Rewards can include money, items, permissions.
+- The per-zone `koth-win` command reward trigger can reward the winner.
 - Active KOTH info appears in map info windows.
 - Optional KOTH hologram style can be enabled.
 - Surface outline ring is applied during active KOTH and restored on stop/end.
+- Discord can announce KOTH activation, manual stop, and capture.
 
 ## Conquest Mechanics
 
@@ -952,6 +1196,7 @@ Behavior:
 - Ticket drain runs every `conquest.tick-interval-seconds`.
 - Teams lose tickets based on enemy-controlled conquest points.
 - The match ends when one team remains above zero tickets.
+- The winning owner's online members can receive commands configured under `winner-command-rewards`.
 
 Visibility:
 - Ticket status is broadcast after capture ticket changes.
@@ -967,10 +1212,12 @@ Supports:
 - permission-based reward modifiers
 - permission grant rewards (temporary/permanent)
 - capturer-bound potion effects
+- trigger-based command rewards
 
 Distribution modes:
 - one-time capture completion
 - scheduled zone reward behavior (hourly/daily)
+- ownership loss, KOTH win, and conquest win command triggers
 
 Economy payout mode reference:
 - `OWNER_ACCOUNT`: pays the owner account only.
@@ -989,6 +1236,12 @@ Potion reward notes:
 - The effect owner is the initiating capturer, not every town member.
 - On reload or player join, valid online capturers receive their active effects again.
 - On disable, the plugin stops refreshing effects; short durations naturally expire.
+
+Command reward notes:
+- Capture participation time, player kills, and reinforcement kills are tracked for conditions and placeholders.
+- Overall trigger chance and per-command chance are independent.
+- Per-player and per-zone/event cooldowns survive restarts.
+- Weighted groups select one command from each configured group; ungrouped commands are evaluated individually.
 
 ## Shop System
 
@@ -1052,6 +1305,7 @@ Alert groups include:
 - rewards
 - reinforcement phase
 - player deaths
+- KOTH activation, stop, and capture
 - zone create/delete
 - weekly reset
 - optional records/milestones
@@ -1186,6 +1440,14 @@ Potion reward does not apply:
 - Make sure the capturer is online; offline players receive valid active effects again on join.
 - Check `potion-rewards.refresh-interval-ticks` and `rewards.potion-effects.duration-ticks`.
 
+Command reward does not run:
+- Enable both `rewards.command-rewards.enabled` and the intended trigger.
+- Confirm the trigger has commands; only `capture` falls back to the top-level `commands` list.
+- Check overall and per-command `chance` values.
+- Check participation, kill, eligible-player, player-cooldown, and zone/event-cooldown conditions.
+- `PLAYER` execution requires the selected recipient to be online and able to run the command.
+- Review the server log for failed command dispatches.
+
 Language not switching:
 - Verify `settings.language` matches file name in `/lang`.
 - Run `/cap admin reloadlang`.
@@ -1202,6 +1464,7 @@ Key classes:
 - `KothManager`
 - `ConquestManager`
 - `PotionRewardManager`
+- `CommandRewardManager`
 - `Pl3xMapProvider`
 
 Build from source:
