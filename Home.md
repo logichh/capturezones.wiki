@@ -1,21 +1,28 @@
 # CaptureZones Wiki
 
-This wiki reflects the current `CaptureZones` behavior from source for version `1.1.5`.
+This wiki reflects the current `CaptureZones` behavior from source for version `1.3.0`.
 
 ## Quick Overview
 
-CaptureZones adds capturable zones with per-zone rules, rewards, reinforcements, map markers, shops, statistics, KOTH mode, conquest mode, Discord alerts, and localization.
+CaptureZones adds capturable zones with per-zone rules, rewards, reinforcements, map markers, shops, statistics, KOTH mode, conquest mode, territories, battlefield repair, Discord alerts, and localization.
 
 Core goals:
 - Highly configurable global + per-zone behavior.
 - Works with Towny or without Towny (standalone/scoreboard owner platforms).
 - Supports both circle and cuboid zones.
 - Supports Towny-wide money payouts, capturer-bound potion rewards, Dynmap, BlueMap, and Pl3xMap.
-- Non-destructive schema repair for upgrades.
+- Individual and team KOTH, including recurring rotations.
+- Several conquest matches at once.
+- Territories built from several capture points.
+- Automatic battlefield repair after fights, with optional WorldEdit arena snapshots.
+- Non-destructive schema repair for upgrades, with automatic backups.
+
+New in 1.3.0: see [Upgrading To 1.3.0](#upgrading-to-130), [Territories](#territories) and [Battlefield Repair](#battlefield-repair).
 
 ## Table Of Contents
 
 - Installation
+- Upgrading To 1.3.0
 - Create Your First Zone
 - Requirements
 - File Layout And Generated Data
@@ -27,6 +34,9 @@ Core goals:
 - Capture Mechanics
 - KOTH Mechanics
 - Conquest Mechanics
+- Territories
+- Battlefield Repair
+- Configuration Validation
 - Rewards System
 - Shop System
 - Statistics System
@@ -37,6 +47,7 @@ Core goals:
 - Repair And Migration
 - Removed Legacy Commands
 - Troubleshooting
+- Addon API
 - Developer Notes
 
 ## Installation
@@ -46,10 +57,30 @@ Core goals:
 3. Start server once to generate data files.
 4. Edit `plugins/CaptureZones/config.yml`.
 5. Restart or run `/cap admin reload`.
+6. Run `/cap admin validate` and fix anything it reports.
 
 Notes:
 - Legacy folder migration is supported: `plugins/TownyCapture/` -> `plugins/CaptureZones/`.
 - If your server already has existing config/data, use `/cap admin repair` after updating.
+
+## Upgrading To 1.3.0
+
+Every new 1.3.0 feature is off by default. An upgraded server behaves like 1.2.0 until you turn something on.
+
+1. Stop the server and copy `plugins/CaptureZones/` somewhere safe.
+2. Replace the old jar with the 1.3.0 jar.
+3. Start the server. The migration adds new keys and keeps your existing values. Every file it changes is first copied to `plugins/CaptureZones/backups/1.3.0/<same path>.bak`. If a backup cannot be written, that file is left alone.
+4. Run `/cap admin validate`.
+
+Behaviour changes to know about:
+- Zones and KOTH hills are shown with particles. Physical beacon and hill marker blocks are no longer placed. Remove any old marker blocks left in the world by hand.
+- Explosions no longer break blocks across a protected zone's edge.
+- PvP rules apply to arrows, tridents and other projectiles, not only melee.
+- Shops compare the full item, so renamed or enchanted copies are not accepted as plain items.
+- If the economy rejects a shop payment, the purchase or sale is reversed.
+- Creative and spectator players cannot capture unless `settings.allow-creative` or `settings.allow-spectators` is enabled.
+
+To go back to 1.2.0: stop the server, put back the 1.2.0 jar, and restore the `.bak` files from `backups/1.3.0/`. Territories, team KOTH results and repair jobs are ignored by 1.2.0.
 
 ## Create Your First Zone
 
@@ -151,13 +182,14 @@ To permanently remove a zone:
 ## Requirements
 
 Required:
-- Java 17+
-- Paper/Spigot 1.21.x
+- Paper, Purpur or Leaf 1.21.x through 26.3. Paper 26.4 is experimental.
+- Java 21 for Minecraft 1.21.x.
+- Java 25 for Minecraft 26.1 and newer.
 
 Build target:
-- The 1.1.5 jar is compiled against Spigot API `1.21.11-R0.1-SNAPSHOT`.
-- `plugin.yml` declares Bukkit `api-version: 1.21`.
-- Java bytecode target remains Java 17 for broad server compatibility.
+- The jar is built for Java 21 and declares `api-version: 1.21`.
+- GitHub builds check Paper 1.21, 1.21.11, 26.1, 26.2, 26.3 and 26.4.
+- Test results and known limits for 1.3.0: [docs/VERIFICATION.md](https://github.com/logichh/capturezones/blob/main/docs/VERIFICATION.md).
 
 Optional (recommended depending on feature set):
 - Towny
@@ -167,7 +199,8 @@ Optional (recommended depending on feature set):
 - Pl3xMap
 - PlaceholderAPI
 - MythicMobs
-- WorldGuard
+- WorldGuard (region PvP checks)
+- WorldEdit (needed only for `SNAPSHOT` battlefield repair)
 - Dynmap-Towny
 
 Towny is optional in current versions. Ownership can run with:
@@ -184,6 +217,9 @@ plugins/CaptureZones/
   capture_points.yml
   potion_rewards.yml
   command-reward-cooldowns.yml
+  conquest-state.yml
+  territory-state.yml
+  koth-schedule.yml
   statistics.json
   zones/
     <zone_id>_config.yml
@@ -191,6 +227,13 @@ plugins/CaptureZones/
     <zone_id>_shop.yml
   lang/
     en.json
+  restoration/
+    <zone_id>.job
+    <zone_id>.changes
+    <zone_id>.schem
+    <zone_id>.layout
+  backups/
+    <version>/
 ```
 
 Meaning of each file:
@@ -203,6 +246,13 @@ Meaning of each file:
 - `shops/<id>_shop.yml`: per-zone shop data.
 - `statistics.json`: tracked stats and records.
 - `lang/*.json`: localizable text.
+- `conquest-state.yml`: active conquest matches, restored after a restart or reload.
+- `territory-state.yml`: territory owners and hold progress.
+- `koth-schedule.yml`: recurring KOTH timer and last hill, so the rotation continues after a restart.
+- `restoration/`: battlefield repair jobs. `.job` and `.changes` hold a running repair; `.schem` and `.layout` hold a saved arena snapshot.
+- `backups/<version>/`: copies of files taken before a migration changed them.
+
+Plugin data files are written to a temporary file first and then swapped in, so a crash cannot leave a half-written file.
 
 ## Command Reference
 
@@ -221,6 +271,8 @@ Primary command:
 - `/cap notifications`
 - `/cap stats`
 - `/cap shop`
+- `/cap territory list`
+- `/cap territory info <territory_id>`
 
 Notes:
 - `/cap tp` only appears in help/tab-complete when `settings.capture-teleport-enabled: true`.
@@ -248,6 +300,27 @@ All admin actions are subcommands of `/cap admin`.
 - `/cap admin togglechat <on|off>`
 - `/cap admin repair`
 - `/cap admin migrate` (alias of `repair`, same behavior)
+- `/cap admin validate [zone_id]`
+
+### Admin Territory Commands
+
+- `/cap admin territory create <territory_id>`
+- `/cap admin territory add <territory_id> <zone_id>`
+- `/cap admin territory remove <territory_id> <zone_id>`
+- `/cap admin territory reset <territory_id> confirm`
+- `/cap admin territory delete <territory_id> confirm`
+
+Territories cannot be changed while one of their points is in a battle or being repaired. A zone can belong to one territory only, and cannot also be a KOTH or conquest zone.
+
+### Admin Battlefield Repair Commands
+
+- `/cap admin rollback [status]`: show all repair jobs.
+- `/cap admin rollback preview <zone_id>`: show what a repair would do.
+- `/cap admin rollback pause <zone_id>`
+- `/cap admin rollback resume <zone_id>`
+- `/cap admin rollback <zone_id> confirm`: repair now.
+- `/cap admin snapshot save <zone_id> confirm`: save the arena layout for `SNAPSHOT` mode.
+- `/cap admin snapshot info <zone_id>`
 
 ### Admin KOTH Commands
 
@@ -257,6 +330,9 @@ All admin actions are subcommands of `/cap admin`.
 - `/cap admin koth assign <zone_id>`
 - `/cap admin koth unassign <zone_id>`
 - `/cap admin koth zones`
+- `/cap admin koth pause`: pause the recurring KOTH timer.
+- `/cap admin koth resume`
+- `/cap admin koth next`: skip to the next recurring event.
 
 KOTH start behavior:
 - `/cap admin koth start` with no IDs starts only from assigned zone pool (`koth.activation.zones`).
@@ -267,8 +343,8 @@ KOTH start behavior:
 Conquest is disabled by default. Enable `conquest.enabled: true` before using these commands.
 
 - `/cap admin conquest start [profile]`
-- `/cap admin conquest stop`
-- `/cap admin conquest status`
+- `/cap admin conquest stop [profile|all]`
+- `/cap admin conquest status [profile]`
 - `/cap admin conquest assign [profile] <zone_id>`
 - `/cap admin conquest unassign [profile] <zone_id>`
 - `/cap admin conquest zones [profile]`
@@ -367,6 +443,12 @@ Core nodes from `plugin.yml`:
 - `capturezones.admin.koth`
 - `capturezones.admin.conquest`
 - `capturezones.admin.update-notify`
+- `capturezones.admin.validate`
+- `capturezones.admin.territory`
+- `capturezones.admin.rollback`
+- `capturezones.admin.snapshot`
+
+All admin nodes default to operators. `/cap territory list|info` needs only `capturezones.use`.
 
 Declared legacy/reserved nodes still present in `plugin.yml`:
 - `capturezones.admin.setitempayout`
@@ -397,11 +479,15 @@ Top-level sections:
 - `holograms`
 - `capture-point`
 - `blocked-commands`
+- `territories`
+- `rollback`
 
 ### `settings`
 
 Main global controls:
 - `show-chat-messages`
+- `allow-creative`: let creative-mode players capture. Default `false`.
+- `allow-spectators`: let spectators capture. Default `false`.
 - `min-online-players`
 - `auto-show-boundaries`
 - `capture-teleport-enabled`
@@ -434,8 +520,34 @@ Main sections:
 - `koth.schedule.*`
 - `koth.activation.*`
 - `koth.gameplay.*`
+- `koth.recurring.*`
 - `koth.rewards.*`
 - `koth.hologram.*`
+
+`koth.gameplay` keys:
+- `capture-seconds`: how long the hill must be held.
+- `hold-radius-blocks`
+- `reset-progress-when-empty`
+- `contested-behavior`: `PAUSE`, `RESET`, `CONTINUE` (the current holder keeps earning) or `DECAY` (progress drains).
+- `decay-seconds`: progress lost per second while contested with `DECAY`.
+- `empty-decay-seconds`: progress lost per second while nobody is on the hill. `0` turns this off.
+- `team-mode`: towns, nations or scoreboard teams hold the hill together. Needs a team ownership platform.
+- `team-rewards`: `SPLIT` (share the reward), `EACH` (every member gets the full reward) or `HOLDER` (only the player holding at the end).
+- `allow-creative`, `allow-spectators`
+- `max-duration`: end the event after this long. `0s` means no limit.
+- `empty-timeout`: end the event if nobody has been on the hill for this long. `0s` turns this off.
+- `min-participants`
+- `show-outline`: draw the hill outline with particles.
+
+`koth.recurring` keys:
+- `enabled`: when on, this timer is used instead of `koth.schedule.times`.
+- `interval`: time between event starts, for example `1h`.
+- `downtime`: minimum gap after an event ends.
+- `randomize-zones`: pick a random hill from the activation pool.
+- `prevent-immediate-repeat`: never use the same hill twice in a row.
+- `countdown-seconds`: warning broadcast before the start.
+
+Durations accept values such as `30s`, `5m` and `1h30m`.
 
 Example (assigned-list scheduled KOTH):
 ```yaml
@@ -466,6 +578,9 @@ Main settings:
 - `conquest.enabled`
 - `conquest.default-profile`
 - `conquest.tick-interval-seconds`
+- `conquest.allow-concurrent-matches`: run several profiles at once. Default `false`.
+- `conquest.max-active-matches`
+- `conquest.persist-active-matches`: save active matches to `conquest-state.yml` and restore them after a restart or reload.
 - `conquest.profiles.<profile>.owner-type`
 - `conquest.profiles.<profile>.starting-tickets`
 - `conquest.profiles.<profile>.capture-ticket-gain`
@@ -529,6 +644,18 @@ Safety limits:
 - Minimum tick interval is 5 seconds.
 - Starting tickets are clamped to a maximum of 100000.
 - Per-event ticket gain/loss/drain values are clamped.
+
+Concurrent matches:
+```yaml
+conquest:
+  allow-concurrent-matches: true
+  max-active-matches: 10
+  persist-active-matches: true
+```
+- Active matches cannot share zones.
+- A town or nation can take part in more than one match when those matches use different zones.
+- Each match keeps its own teams, tickets, zones and start time.
+- Matches saved by 1.1.x cannot be restored, because those versions did not store match state.
 
 ### `potion-rewards`
 
@@ -656,6 +783,26 @@ blocked-commands:
   - "/tpa"
 ```
 
+### `territories`
+
+Groups of capture points that are owned together. See [Territories](#territories).
+
+```yaml
+territories:
+  enabled: false
+  groups: {}
+```
+
+### `rollback`
+
+Global limits for battlefield repair. Per-zone repair settings live in each zone file. See [Battlefield Repair](#battlefield-repair).
+
+```yaml
+rollback:
+  tick-budget-ms: 2            # maximum time per tick spent repairing
+  max-snapshot-blocks: 2000000 # largest arena a snapshot may cover
+```
+
 ## Per-Zone Configuration Reference
 
 Per-zone files live in:
@@ -679,6 +826,7 @@ Main sections:
 - `dynmap`
 - `bluemap`
 - `pl3xmap`
+- `rollback`
 
 ### `capture`
 
@@ -798,6 +946,9 @@ Recipient modes:
 - `ONLINE_OWNER`: eligible online members of the reward owner.
 - `MVP`: the participant with the most kills, then the most participation time.
 - `RANDOM_PARTICIPANT`: one random eligible participant.
+- `ALL_OWNER`: every known member of the controlling town, nation, scoreboard team or standalone owner, including offline members. Requires `CONSOLE` execution, and the command must accept offline names or UUIDs.
+
+For large owners, `rewards.command-rewards.max-recipients` limits one reward run and `rewards.command-rewards.batch-size` spreads the commands across server ticks.
 
 Execution modes:
 - `CONSOLE`: dispatches the command as the server console.
@@ -859,8 +1010,25 @@ Y-level control modes:
 - recapture policy
 - speed modifiers
 - contested behavior
+- leave decay
 - leave grace
 - capture cooldown + anti-instant-recapture
+
+Contested progress policies (`capture-conditions.contested.progress-policy`):
+- `PAUSE`: the timer stops while contested.
+- `CONTINUE`: the side that already holds progress keeps earning while contested.
+- `DECAY`: `decay-seconds` are added back to the timer for every second contested.
+- `ROLLBACK`: like `DECAY`, but stronger (`rollback-seconds`).
+
+Leave decay drains progress while nobody from the capturing side is inside:
+```yaml
+capture-conditions:
+  leave-decay:
+    enabled: true
+    seconds: 1
+```
+
+`ROLLBACK` here only reverses the capture timer. It does not repair blocks; that is [Battlefield Repair](#battlefield-repair).
 
 ### `time-window`
 
@@ -879,6 +1047,7 @@ Y-level control modes:
 ### `bossbar`
 
 - master enable
+- `show-counts`: show attacker and defender counts
 - contested/grace title support
 - color stage settings
 - death title format
@@ -906,7 +1075,46 @@ pl3xmap:
     capturing: "#FFA500"
 ```
 
+### `rollback` (per-zone)
+
+Battlefield repair for this zone. Off by default.
+
+```yaml
+rollback:
+  enabled: false
+  mode: CHANGES        # CHANGES or SNAPSHOT
+  delay: "5m"          # wait after the battle ends before repairing
+  min-y: null          # required for circular SNAPSHOT arenas
+  max-y: null
+  triggers:
+    capture-complete: true
+    capture-cancelled: true
+    capture-failed: true
+    koth-ended: true
+    conquest-ended: true
+  restore:
+    broken-blocks: true
+    placed-blocks: true
+    explosions: true
+    fluids: true
+    fire: true
+    containers: true
+  protection:
+    prevent-block-drops: true
+    prevent-container-looting: true
+    prevent-item-duplication: true
+    lock-during-restoration: true
+  blocks-per-tick: 100
+  cooldown-after-restore: "30s"
+```
+
+- `triggers` choose which events start a repair.
+- `restore` chooses what is put back.
+- Every `protection` setting must stay `true`, or validation refuses the zone. They stop players duplicating items from blocks that will be restored.
+
 ## Setup Guides With Examples
+
+Ready-to-merge example files for the newer guides are in [docs/examples](https://github.com/logichh/capturezones/tree/main/docs/examples).
 
 ### Guide 1: Create a basic zone
 
@@ -1144,6 +1352,127 @@ rewards:
 
 Run `/cap admin reload` after editing. Each eligible tracked participant receives the configured commands. Use `INITIATOR` if only the initiating capturer should receive them.
 
+### Guide 12: Repair a battlefield after each fight
+
+In the zone config, allow building during captures and turn on repair:
+```yaml
+capture:
+  capture:
+    allow-block-break: true
+    allow-block-place: true
+    allow-explosions: true
+rollback:
+  enabled: true
+  mode: CHANGES
+  delay: 5m
+  cooldown-after-restore: 30s
+  blocks-per-tick: 100
+```
+
+Then:
+```text
+/cap admin reload
+/cap admin validate arena1
+```
+
+Five minutes after a capture ends, every block that was broken, placed, burned, flooded or blown up is put back, including chest contents.
+
+For a dedicated arena you can restore a saved copy instead:
+1. Install WorldEdit.
+2. Set `rollback.mode: SNAPSHOT`. For a circular zone, also set `rollback.min-y` and `rollback.max-y`.
+3. Build the arena, then run `/cap admin snapshot save arena1 confirm`.
+4. If you move or resize the zone, save the snapshot again.
+
+### Guide 13: Build a castle territory from three points
+
+Create the three zones first (`courtyard`, `gatehouse`, `throne_room`). Then in `config.yml`:
+```yaml
+territories:
+  enabled: true
+  groups:
+    castle:
+      display-name: Castle
+      points: [courtyard, gatehouse, throne_room]
+      required-points: 3
+      hold-duration: 60s
+      lose-control-on-point-loss: true
+      bossbar: true
+      actionbar: false
+      rewards:
+        individual-point-rewards: false
+        territory-rewards: true
+        cooldown: 1h
+        interval: 0s
+        money: 300
+        items: [EMERALD]
+        permissions: []
+```
+
+Or build it with commands:
+```text
+/cap admin territory create castle
+/cap admin territory add castle courtyard
+/cap admin territory add castle gatehouse
+/cap admin territory add castle throne_room
+```
+
+Set `required-points: 2` for a majority territory instead of all points.
+
+### Guide 14: Team KOTH
+
+In `config.yml` (a scoreboard team uses the `town` owner type):
+```yaml
+capture-owners:
+  platform: scoreboard
+  allowed: [town]
+  default-owner-type: town
+koth:
+  enabled: true
+  schedule:
+    enabled: false
+  activation:
+    selection-mode: LIST
+    zones: [hill]
+  gameplay:
+    capture-seconds: 180
+    hold-radius-blocks: 5
+    contested-behavior: CONTINUE
+    team-mode: true
+    team-rewards: SPLIT
+    max-duration: 30m
+    empty-timeout: 5m
+    min-participants: 1
+```
+
+With Towny, use `platform: towny` and `allowed: [town]` or `[nation]` instead.
+
+### Guide 15: Hourly KOTH rotation
+
+In `config.yml`:
+```yaml
+koth:
+  enabled: true
+  schedule:
+    enabled: false
+  activation:
+    selection-mode: RANDOM
+    zones: [hill, fort]
+    max-zones: 1
+  recurring:
+    enabled: true
+    interval: 1h
+    downtime: 10m
+    randomize-zones: true
+    prevent-immediate-repeat: true
+    countdown-seconds: 30
+  gameplay:
+    max-duration: 30m
+    contested-behavior: DECAY
+    decay-seconds: 1
+```
+
+Use `/cap admin koth pause`, `resume` and `next` to control the rotation.
+
 ## Capture Mechanics
 
 Normal capture lifecycle:
@@ -1166,22 +1495,31 @@ Additional enforcement:
 - schedule/weather restrictions
 - KOTH-managed zones block normal `/cap capture`
 - active conquest-managed zones block non-participant captures
+- creative and spectator players cannot capture unless allowed in `settings`
+
+Protection:
+- Explosions cannot break blocks across a protected zone's edge.
+- Zone PvP rules apply to projectiles (arrows, tridents and similar) as well as melee.
+- With WorldGuard installed, region PvP settings are respected.
 
 ## KOTH Mechanics
 
 KOTH is optional and isolated from normal capture sessions.
 
 Behavior:
-- Scheduled or admin-started events activate selected zones.
+- Scheduled, recurring or admin-started events activate selected zones.
 - Players must hold the hill radius for `koth.gameplay.capture-seconds`.
 - Hold radius uses square checks.
-- Contested behavior supports `PAUSE` or `RESET`.
+- Contested behavior supports `PAUSE`, `RESET`, `CONTINUE` or `DECAY`.
+- In team mode, members of the same town, nation or scoreboard team hold the hill together and share the result.
+- Events can end after `max-duration`, or after `empty-timeout` with nobody on the hill.
 - Rewards can include money, items, permissions.
 - The per-zone `koth-win` command reward trigger can reward the winner.
 - Active KOTH info appears in map info windows.
 - Optional KOTH hologram style can be enabled.
-- Surface outline ring is applied during active KOTH and restored on stop/end.
+- The hill outline is drawn with particles. No blocks are placed.
 - Discord can announce KOTH activation, manual stop, and capture.
+- The recurring timer is saved in `koth-schedule.yml`, so the rotation continues after a restart.
 
 ## Conquest Mechanics
 
@@ -1197,11 +1535,79 @@ Behavior:
 - Teams lose tickets based on enemy-controlled conquest points.
 - The match ends when one team remains above zero tickets.
 - The winning owner's online members can receive commands configured under `winner-command-rewards`.
+- With `allow-concurrent-matches`, several profiles can run at once on separate zones.
 
 Visibility:
 - Ticket status is broadcast after capture ticket changes.
 - Ticket status is sent in actionbars during conquest ticks.
 - Ticket status is included in Dynmap, BlueMap, and Pl3xMap info windows/popups where supported.
+
+## Territories
+
+A territory is a group of capture points that are owned together, such as a castle made of a courtyard, a gatehouse and a throne room.
+
+How control works:
+- An owner gains the territory after holding `required-points` of its points for `hold-duration`.
+- Set `required-points` to the number of points for "hold everything", or lower for a majority.
+- With `lose-control-on-point-loss: true`, the territory returns to neutral as soon as the owner falls below the required number.
+- Progress can be shown on a boss bar or action bar.
+- Ownership and hold progress are saved in `territory-state.yml`.
+
+Rewards:
+- Territories can pay money, items, permissions and command rewards.
+- `individual-point-rewards: false` stops the points paying their own rewards while they are part of a territory.
+- `cooldown` limits how often the territory reward is paid; `interval` pays it repeatedly while held (`0s` = only on gaining control).
+
+Rules:
+- A zone can belong to one territory only.
+- A territory zone cannot also be a KOTH or conquest zone.
+- Territories cannot be edited while one of their points is in a battle or being repaired.
+
+See [Guide 13](#guide-13-build-a-castle-territory-from-three-points).
+
+## Battlefield Repair
+
+Battlefield repair puts a zone's terrain back after a fight. It is separate from the `ROLLBACK` contested policy, which only reverses the capture timer.
+
+Modes:
+- `CHANGES`: records every block that changes inside the zone (broken, placed, burned, flooded, exploded) and puts the originals back. Chest and container contents are restored too. Needs no other plugin.
+- `SNAPSHOT`: restores a saved WorldEdit copy of the whole arena. Best for dedicated arenas. Save it with `/cap admin snapshot save <zone_id> confirm`. A restore is refused if the zone no longer matches the saved layout.
+
+How a repair runs:
+1. A trigger fires (capture completed, cancelled or failed, KOTH ended, conquest ended).
+2. CaptureZones waits `delay`.
+3. Blocks are restored `blocks-per-tick` at a time, within `rollback.tick-budget-ms` per tick, so the server does not lag.
+4. The zone cannot be captured again until `cooldown-after-restore` has passed.
+
+Players standing in a block that is being restored are teleported to the world spawn. If the spawn is unsafe or inside the arena, the repair stops and names the player; move them clear and retry.
+
+Crash safety:
+- Progress is written to `restoration/<zone_id>.job` and `restoration/<zone_id>.changes`.
+- On startup, CaptureZones finishes any repair that was running when the server stopped.
+- If the saved data does not match the world (the zone was moved, the journal is incomplete, or a snapshot was interrupted), the zone is **locked** instead and the server log says why.
+- To clear a lock: read the log line, check and fix the arena by hand or with WorldEdit, then stop the server and move `restoration/<zone_id>.job` and `restoration/<zone_id>.changes` out of the folder.
+
+In testing, 100,000 blocks were restored with zero mismatches in about 11 seconds at 500 blocks per tick. Speed depends on your machine and settings.
+
+See [Guide 12](#guide-12-repair-a-battlefield-after-each-fight).
+
+## Configuration Validation
+
+```text
+/cap admin validate
+/cap admin validate <zone_id>
+```
+
+Checks `config.yml` and every zone file, and names the exact key to fix. It reports, for example:
+- KOTH selection mode, missing KOTH zones, bad durations and duplicate schedule times.
+- Team KOTH enabled without a team ownership platform.
+- Conquest zones that are missing or also used by a territory or KOTH.
+- Territory errors.
+- Repair settings that cannot work, such as `SNAPSHOT` without WorldEdit or a saved snapshot.
+- Unknown item names in item rewards.
+- No economy provider when money rewards are used.
+
+Run it after every upgrade and after large config changes.
 
 ## Rewards System
 
@@ -1256,6 +1662,10 @@ Shop capabilities:
 Usage:
 - Players: `/cap shop`
 - Admin manage: `/cap admin shop ...`
+
+Safety:
+- Items are compared in full, including name, enchantments and other metadata. A renamed or enchanted copy is not accepted as the plain item.
+- If the economy rejects a payment, the purchase or sale is reversed, so the player keeps their items or money.
 
 ## Statistics System
 
@@ -1362,6 +1772,25 @@ Supported `<field>` values:
 - `item_reward`
 - `time_left`
 - `time_left_formatted`
+- `rollback_status`: battlefield repair state for the zone.
+- `rollback_progress`: repair progress in percent.
+- `rollback_remaining`: seconds until a pending repair starts.
+- `koth_holder`: player or team holding the hill.
+- `koth_team`: holding team in team mode.
+- `koth_contested`
+- `attackers`: players of the capturing side inside the zone.
+- `defenders`: players of the owning side inside the zone.
+
+Territory placeholders:
+- `%capturezones_territory_<territoryId>_<field>%`
+
+Supported territory `<field>` values:
+- `display`
+- `owner`
+- `status`
+- `progress`: points currently held.
+- `required`
+- `candidate`: the owner working towards control.
 
 ## Repair And Migration
 
@@ -1373,6 +1802,7 @@ Behavior:
 - non-destructive add-missing schema repair
 - does not overwrite valid existing values
 - repairs core plugin-owned files and zone/shop/stat schemas
+- copies every file to `backups/<version>/<same path>.bak` before changing it; if the copy fails, the file is left alone
 
 Repair scope order:
 1. `config.yml`
@@ -1396,8 +1826,13 @@ Admin commands are now consolidated under:
 
 ## Troubleshooting
 
+Start here:
+- Run `/cap admin validate`. Most setup mistakes are reported with the exact key to fix.
+
 Capture does not start:
 - Check `settings.min-online-players`.
+- Creative and spectator players cannot capture unless `settings.allow-creative` / `allow-spectators` are enabled.
+- The zone may be waiting for a battlefield repair or its `cooldown-after-restore`. Check `/cap admin rollback status`.
 - Check per-zone cooldown/time-window/weather rules.
 - Check max active captures (`settings.capture-concurrency.*`).
 - If zone is KOTH-managed, use KOTH flow instead.
@@ -1452,6 +1887,61 @@ Language not switching:
 - Verify `settings.language` matches file name in `/lang`.
 - Run `/cap admin reloadlang`.
 
+Battlefield repair does not run:
+- Check `rollback.enabled` in the zone file and that the event is enabled under `rollback.triggers`.
+- Keep every `rollback.protection` setting `true`.
+- `SNAPSHOT` mode needs WorldEdit and a saved snapshot that matches the zone. Save it again after moving or resizing the zone.
+- Circular `SNAPSHOT` zones need `rollback.min-y` and `rollback.max-y`.
+- "Restoration locked": read the server log for the zone, then follow the lock steps in [Battlefield Repair](#battlefield-repair).
+
+Territory never changes hands:
+- Check `territories.enabled: true`.
+- The owner must hold `required-points` points for the full `hold-duration`.
+- Check that each point is listed in only one territory and is not a KOTH or conquest zone.
+
+Old beacon or hill blocks are still in the world:
+- 1.3.0 no longer places them. Remove leftovers by hand.
+
+## Addon API
+
+CaptureZones registers a Bukkit service for addon plugins.
+
+- Service interface: `com.logichh.capturezones.api.CaptureZonesApi`
+- Result type: `com.logichh.capturezones.api.CaptureZonesActionResult`
+- Current API version: `1.2.0` (`CaptureZonesApi.API_VERSION`)
+
+```java
+RegisteredServiceProvider<CaptureZonesApi> rsp =
+    Bukkit.getServicesManager().getRegistration(CaptureZonesApi.class);
+CaptureZonesApi api = rsp == null ? null : rsp.getProvider();
+```
+
+Add `depend: [CaptureZones]` to your addon's `plugin.yml`.
+
+Exposed:
+- Snapshots: overview, zones, active captures, KOTH, conquests, shops, statistics, configs, data files.
+- Actions: zone lifecycle, capture controls, KOTH and conquest controls, shop controls, stats controls, config writes and reloads.
+- `getCapabilities()` for feature checks.
+
+Added in 1.1.0:
+```java
+api.getConquestsSnapshot();
+api.startConquest("weekend_war");
+api.stopConquest("weekend_war", "Event ended", true);
+api.stopAllConquests("Server maintenance", true);
+```
+
+Added in 1.2.0:
+```java
+api.getTerritoriesSnapshot();
+api.getRestorationSnapshot();
+api.getValidationSnapshot();
+api.manageTerritory("add", "castle", "gatehouse", false);
+api.manageRestoration("restore", "arena1", true);
+```
+
+The 1.2.0 methods have default implementations, so addons built for 1.1.0 keep working.
+
 ## Developer Notes
 
 Key classes:
@@ -1466,11 +1956,19 @@ Key classes:
 - `PotionRewardManager`
 - `CommandRewardManager`
 - `Pl3xMapProvider`
+- `TerritoryManager`
+- `RollbackManager`
+- `BattleCommands`
+- `StateWriter`
 
 Build from source:
 ```bash
 mvn clean package
 ```
+
+Compatibility profiles: `paper-1.21.11`, `paper-26.1`, `paper-26.2`, `paper-26.3`, `paper-26.4`. Example: `mvn -P paper-26.3 clean package`.
+
+Changelog: [CHANGELOG.md](https://github.com/logichh/capturezones/blob/main/CHANGELOG.md)
 
 Support:
 - Wiki: https://github.com/logichh/capturezones/wiki
